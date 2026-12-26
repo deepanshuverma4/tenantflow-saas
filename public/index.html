@@ -1,0 +1,16 @@
+<!doctype html><title>TenantFlow</title><style>body{font-family:system-ui;max-width:800px;margin:40px auto;padding:0 16px}button,input{padding:8px;margin:4px}.card{border:1px solid #ddd;border-radius:12px;padding:16px;margin:12px 0}</style>
+<h1>TenantFlow — Multi-tenant SaaS</h1><p>Demo login: demo@tenantflow.dev / demo12345</p>
+<input id=email value="demo@tenantflow.dev"><input id=pw type=password value="demo12345"><button onclick=login()>Login</button>
+<div id=out></div>
+<script>
+let token,orgId;
+async function api(p,m='GET',b){const r=await fetch(p,{method:m,headers:{'content-type':'application/json',authorization:'Bearer '+token},body:b&&JSON.stringify(b)});return r.json()}
+async function login(){const d=await api('/api/auth/login','POST',{email:email.value,password:pw.value});token=d.token;
+ const h=await (await fetch('/api/health')).json();orgId=h.demo.orgId;render()}
+async function render(){const d=await api(`/api/orgs/${orgId}/projects?limit=20`);
+ out.innerHTML='<h2>Projects</h2>'+d.data.map(p=>`<div class=card><b>${p.name}</b><p>${p.description}</p></div>`).join('')+
+ `<input id=n placeholder="New project"><button onclick=add()>Add project</button>
+  <button onclick=upgrade()>Upgrade to Enterprise (mock billing)</button><pre id=msg></pre>`}
+async function add(){await api(`/api/orgs/${orgId}/projects`,'POST',{name:n.value});render()}
+async function upgrade(){msg.textContent=JSON.stringify(await api(`/api/orgs/${orgId}/billing/checkout`,'POST',{plan:'enterprise'}),null,2)}
+</script>
