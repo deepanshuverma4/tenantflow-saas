@@ -1,0 +1,1 @@
+{"description":"Original multi-tenant SaaS dashboard: auth, orgs/roles, tenant-isolated CRUD, mock billing","engines":{"node":">=20"},"name":"tenantflow-saas","private":true,"scripts":{"start":"node src/server.js","test":"node --test"},"type":"module","version":"1.0.0"}
