@@ -1,16 +1,289 @@
-<!doctype html><title>TenantFlow</title><style>body{font-family:system-ui;max-width:800px;margin:40px auto;padding:0 16px}button,input{padding:8px;margin:4px}.card{border:1px solid #ddd;border-radius:12px;padding:16px;margin:12px 0}</style>
-<h1>TenantFlow — Multi-tenant SaaS</h1><p>Demo login: demo@tenantflow.dev / demo12345</p>
-<input id=email value="demo@tenantflow.dev"><input id=pw type=password value="demo12345"><button onclick=login()>Login</button>
-<div id=out></div>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TenantFlow — Multi-tenant SaaS Dashboard</title>
+<style>
+  :root{--bg:#f4f6fa;--card:#fff;--ink:#17202b;--muted:#66758a;--line:#e3e8ef;--brand:#2456d6;--brand2:#123a94;--ok:#12805c;--warn:#b45309;--bad:#c02626;--chip:#eef3ff}
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+  header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:14px;padding:12px 20px;background:linear-gradient(90deg,var(--brand2),var(--brand));color:#fff}
+  header h1{font-size:18px;margin:0} header .sp{flex:1}
+  header a{color:#dbe7ff;text-decoration:none;font-size:14px} header a:hover{text-decoration:underline}
+  main{max-width:1180px;margin:0 auto;padding:20px 16px 60px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:14px 0;box-shadow:0 1px 3px rgba(20,40,80,.05)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:14px} .grid .card{margin:0}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+  .kpi b{display:block;font-size:26px} .kpi span{color:var(--muted);font-size:13px}
+  h2{font-size:16px;margin:0 0 12px} h3{font-size:14px;margin:14px 0 8px}
+  input,select,button{padding:8px 10px;border:1px solid var(--line);border-radius:9px;font:inherit;font-size:14px;background:#fff}
+  button{background:var(--brand);color:#fff;border-color:var(--brand);cursor:pointer} button:hover{background:var(--brand2)}
+  button.ghost{background:#fff;color:var(--brand)} button.danger{background:#fff;color:var(--bad);border-color:#f0c9c9}
+  button.small{padding:4px 8px;font-size:12px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center} .row input{flex:1;min-width:140px}
+  table{width:100%;border-collapse:collapse;font-size:13px} td,th{border-bottom:1px solid var(--line);padding:7px 6px;text-align:left;vertical-align:top}
+  .chip{display:inline-block;background:var(--chip);color:var(--brand2);border-radius:999px;padding:2px 9px;font-size:12px;font-weight:600}
+  .chip.active{background:#e6f6ef;color:var(--ok)} .chip.paused{background:#fdf3e3;color:var(--warn)}
+  .chip.completed{background:#e8f0fe;color:var(--brand2)} .chip.archived{background:#eceff3;color:var(--muted)}
+  .muted{color:var(--muted);font-size:13px} .err{color:var(--bad)} .ok{color:var(--ok)}
+  .bar-row{display:grid;grid-template-columns:110px 1fr 70px;gap:10px;align-items:center;font-size:13px;margin:7px 0}
+  .track{background:#edf1f7;border-radius:999px;height:12px;overflow:hidden} .fill{height:100%;background:var(--brand);border-radius:999px}
+  .growth{display:flex;align-items:flex-end;gap:4px;height:110px;border-bottom:1px solid var(--line);padding-top:8px}
+  .growth div{flex:1;background:linear-gradient(180deg,#5b84e8,var(--brand));border-radius:4px 4px 0 0;min-height:3px}
+  .bell{position:relative;background:transparent;border:0;font-size:19px;padding:4px 8px}
+  .badge{position:absolute;top:-2px;right:-2px;background:#e03131;color:#fff;border-radius:999px;font-size:11px;min-width:18px;height:18px;line-height:18px;text-align:center}
+  .note{border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0;background:#fbfcfe}
+  .note.unread{border-left:4px solid var(--brand)} code{background:#f1f4f8;padding:2px 6px;border-radius:6px;word-break:break-all}
+  #toast{min-height:20px;font-size:14px;margin:10px 2px}
+  .hidden{display:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>TenantFlow</h1><span id="orgLabel" class="muted" style="color:#c9d9ff"></span>
+  <div class="sp"></div>
+  <a href="/api/docs">API Docs</a><a href="/api/openapi.json">OpenAPI</a>
+  <button class="bell" id="bell" title="Notifications" onclick="toggleNotes()">&#128276;<span class="badge hidden" id="bellBadge">0</span></button>
+  <button class="ghost small hidden" id="logoutBtn" onclick="logout()">Logout</button>
+</header>
+<main>
+  <div id="toast" role="status"></div>
+
+  <section class="card" id="authCard">
+    <h2>Login</h2>
+    <p class="muted">Demo owner: <code>demo@tenantflow.dev / demo12345</code> · Demo member: <code>member@tenantflow.dev / member12345</code>.
+    Mock data layer: everything resets on server restart; billing is simulated, no real payment.</p>
+    <div class="row">
+      <input id="email" value="demo@tenantflow.dev" autocomplete="username">
+      <input id="pw" type="password" value="demo12345" autocomplete="current-password">
+      <button onclick="login()">Login</button>
+    </div>
+    <h3>Or register</h3>
+    <div class="row">
+      <input id="regName" placeholder="Your name">
+      <input id="regEmail" placeholder="you@company.dev">
+      <input id="regPw" type="password" placeholder="Password (8+ chars)">
+      <button class="ghost" onclick="register()">Register + create org</button>
+    </div>
+  </section>
+
+  <section class="card hidden" id="notesCard">
+    <div class="row"><h2 style="flex:1;margin:0">Notifications</h2>
+      <button class="ghost small" onclick="markAllRead()">Mark all read</button></div>
+    <div id="notes"></div>
+  </section>
+
+  <div id="app" class="hidden">
+    <section class="kpis" id="kpis"></section>
+
+    <div class="grid" style="margin-top:14px">
+      <section class="card"><h2>Analytics — projects by status</h2><div id="statusBars"></div>
+        <h3>Growth — cumulative projects (14 days)</h3><div class="growth" id="growth"></div>
+        <p class="muted" id="growthLabel"></p></section>
+      <section class="card"><h2>Plan usage</h2><div id="usage"></div>
+        <p class="muted">Seats, projects and API calls are enforced against plan limits (402 when exceeded).</p></section>
+    </div>
+
+    <section class="card">
+      <h2>Projects</h2>
+      <div class="row">
+        <input id="q" placeholder="Search projects..." oninput="loadProjects()">
+        <select id="statusFilter" onchange="loadProjects()">
+          <option value="">All statuses</option><option>active</option><option>paused</option><option>completed</option><option>archived</option>
+        </select>
+      </div>
+      <div id="projects"></div>
+      <h3>New project</h3>
+      <div class="row"><input id="newName" placeholder="Project name"><input id="newDesc" placeholder="Description">
+        <button onclick="addProject()">Add project</button></div>
+    </section>
+
+    <div class="grid">
+      <section class="card"><h2>Members &amp; invite</h2><div id="members"></div>
+        <h3>Invite (must be registered first)</h3>
+        <div class="row"><input id="inviteEmail" placeholder="teammate@company.dev">
+          <select id="inviteRole"><option>member</option><option>admin</option></select>
+          <button onclick="invite()">Invite</button></div></section>
+
+      <section class="card"><h2>Billing (mock)</h2>
+        <div class="row"><select id="plan"><option>free</option><option>pro</option><option>enterprise</option></select>
+          <button onclick="checkout()">Checkout</button></div>
+        <p class="muted">Checkout creates a <b>pending</b> invoice. It becomes <b>paid</b> only when a signed
+        payment webhook arrives — simulate one below, exactly like Stripe would deliver it.</p>
+        <div id="invoices"></div></section>
+    </div>
+
+    <div class="grid">
+      <section class="card"><h2>API keys</h2>
+        <div class="row"><input id="keyName" placeholder="Key name (e.g. CI)">
+          <select id="keyScope"><option>read</option><option>write</option></select>
+          <button onclick="createKey()">Create key</button></div>
+        <div id="newKey"></div><div id="keys"></div>
+        <p class="muted">Use as <code>x-api-key</code> header. Raw key shown once; only its SHA-256 hash is stored.</p></section>
+
+      <section class="card"><h2>Background jobs</h2>
+        <div class="row"><button class="ghost" onclick="runJobs()">Run queued jobs now</button>
+        <span class="muted">Also auto-runs every 15s on the server.</span></div>
+        <div id="jobs"></div></section>
+    </div>
+
+    <section class="card"><h2>Audit log <span class="muted">(admin-only, every mutation)</span></h2>
+      <div id="audit"></div></section>
+  </div>
+</main>
+
 <script>
-let token,orgId;
-async function api(p,m='GET',b){const r=await fetch(p,{method:m,headers:{'content-type':'application/json',authorization:'Bearer '+token},body:b&&JSON.stringify(b)});return r.json()}
-async function login(){const d=await api('/api/auth/login','POST',{email:email.value,password:pw.value});token=d.token;
- const h=await (await fetch('/api/health')).json();orgId=h.demo.orgId;render()}
-async function render(){const d=await api(`/api/orgs/${orgId}/projects?limit=20`);
- out.innerHTML='<h2>Projects</h2>'+d.data.map(p=>`<div class=card><b>${p.name}</b><p>${p.description}</p></div>`).join('')+
- `<input id=n placeholder="New project"><button onclick=add()>Add project</button>
-  <button onclick=upgrade()>Upgrade to Enterprise (mock billing)</button><pre id=msg></pre>`}
-async function add(){await api(`/api/orgs/${orgId}/projects`,'POST',{name:n.value});render()}
-async function upgrade(){msg.textContent=JSON.stringify(await api(`/api/orgs/${orgId}/billing/checkout`,'POST',{plan:'enterprise'}),null,2)}
+let token = localStorage.getItem('tf_token') || '';
+let orgId = localStorage.getItem('tf_org') || '';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function toast(msg, ok=true){ $('toast').innerHTML = '<span class="'+(ok?'ok':'err')+'">'+esc(msg)+'</span>'; }
+async function api(path, method='GET', body){
+  const r = await fetch(path, {method, headers:{'content-type':'application/json', authorization:'Bearer '+token},
+    body: body ? JSON.stringify(body) : undefined});
+  const data = await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error((data.error||r.statusText) + (data.code ? ' ['+data.code+']' : ''));
+  return data;
+}
+const org = p => '/api/orgs/' + orgId + p;
+async function guard(fn){ try{ await fn(); }catch(e){ toast(e.message, false); } }
+
+async function login(){ guard(async()=>{
+  const d = await api('/api/auth/login','POST',{email:$('email').value, password:$('pw').value});
+  token = d.token; localStorage.setItem('tf_token', token);
+  await pickOrg(); toast('Logged in as '+d.user.email);
+});}
+async function register(){ guard(async()=>{
+  const d = await api('/api/auth/register','POST',{name:$('regName').value, email:$('regEmail').value, password:$('regPw').value});
+  token = d.token; localStorage.setItem('tf_token', token);
+  const o = await api('/api/orgs','POST',{name: d.user.name + "'s Org", plan:'free'});
+  orgId = o.id; localStorage.setItem('tf_org', orgId);
+  await refresh(); toast('Registered; free-plan org created. Upgrade in Billing to raise limits.');
+});}
+async function pickOrg(){
+  const orgs = await api('/api/orgs');
+  if(!orgs.length) throw new Error('No organisation for this user yet');
+  const chosen = orgs.find(o=>o.id===orgId) || orgs[0];
+  orgId = chosen.id; localStorage.setItem('tf_org', orgId);
+  await refresh();
+}
+function logout(){ token=''; orgId=''; localStorage.removeItem('tf_token'); localStorage.removeItem('tf_org');
+  $('app').classList.add('hidden'); $('authCard').classList.remove('hidden'); $('logoutBtn').classList.add('hidden'); toast('Logged out'); }
+
+async function refresh(){
+  $('authCard').classList.add('hidden'); $('app').classList.remove('hidden'); $('logoutBtn').classList.remove('hidden');
+  const [a, members] = await Promise.all([api(org('/analytics')).catch(()=>null), api(org('/members'))]);
+  if(a){
+    $('orgLabel').textContent = a.org.name + ' · ' + a.org.plan + ' plan';
+    $('kpis').innerHTML = [
+      [a.members,'Members'],[a.projects,'Projects'],['$'+a.revenue,'Revenue (paid invoices)'],
+      [a.invoices.pending,'Pending invoices'],[a.usage.used.apiCalls,'API calls used'],
+    ].map(([v,l])=>'<div class="kpi"><b>'+esc(v)+'</b><span>'+esc(l)+'</span></div>').join('');
+    const maxStatus = Math.max(1, ...Object.values(a.projectsByStatus));
+    $('statusBars').innerHTML = Object.entries(a.projectsByStatus).map(([s,n]) =>
+      '<div class="bar-row"><span>'+esc(s)+'</span><div class="track"><div class="fill" style="width:'+(n/maxStatus*100)+'%"></div></div><span>'+n+' projects</span></div>').join('');
+    const maxG = Math.max(1, ...a.growth.map(g=>g.cumulativeProjects));
+    $('growth').innerHTML = a.growth.map(g=>'<div title="'+g.date+': '+g.cumulativeProjects+' cumulative, +'+g.newProjects+' new" style="height:'+(g.cumulativeProjects/maxG*100)+'%"></div>').join('');
+    $('growthLabel').textContent = a.growth[0].date + ' → ' + a.growth[a.growth.length-1].date;
+    $('usage').innerHTML = ['seats','projects','apiCalls'].map(k =>
+      '<div class="bar-row"><span>'+k+'</span><div class="track"><div class="fill" style="width:'+a.usage.pct[k]+'%"></div></div><span>'+a.usage.used[k]+' / '+a.usage.limits[k]+' ('+a.usage.pct[k]+'%)</span></div>').join('');
+  }
+  $('members').innerHTML = '<table><tr><th>Name</th><th>Email</th><th>Role</th></tr>' +
+    members.map(m=>'<tr><td>'+esc(m.name)+'</td><td>'+esc(m.email)+'</td><td><span class="chip">'+esc(m.role)+'</span></td></tr>').join('') + '</table>';
+  await Promise.all([loadProjects(), loadBilling(), loadKeys(), loadJobs(), loadAudit(), loadNotes()]);
+}
+
+async function loadProjects(){ guard(async()=>{
+  const params = new URLSearchParams({limit:50, q:$('q').value, status:$('statusFilter').value});
+  const d = await api(org('/projects?'+params));
+  $('projects').innerHTML = d.data.length ? '<table><tr><th>Project</th><th>Status</th><th>Change status</th><th></th></tr>' +
+    d.data.map(p=>'<tr><td><b>'+esc(p.name)+'</b><br><span class="muted">'+esc(p.description)+'</span></td>' +
+      '<td><span class="chip '+esc(p.status)+'">'+esc(p.status)+'</span></td>' +
+      '<td><select onchange="setStatus(\''+p.id+'\',this.value)"><option value="">move to...</option>' +
+      ['active','paused','completed','archived'].filter(s=>s!==p.status).map(s=>'<option>'+s+'</option>').join('') + '</select></td>' +
+      '<td><button class="ghost small" onclick="editProject(\''+p.id+'\',\''+esc(p.name).replace(/'/g,"\\'")+'\')">Edit</button> ' +
+      '<button class="danger small" onclick="deleteProject(\''+p.id+'\')">Delete</button></td></tr>').join('') + '</table>'
+    : '<p class="muted">No projects match.</p>';
+});}
+async function addProject(){ guard(async()=>{
+  await api(org('/projects'),'POST',{name:$('newName').value, description:$('newDesc').value});
+  $('newName').value=''; $('newDesc').value=''; await refresh(); toast('Project created');
+});}
+async function setStatus(id, status){ if(!status) return; guard(async()=>{
+  await api(org('/projects/'+id),'PATCH',{status}); await refresh(); toast('Project moved to '+status);
+});}
+async function editProject(id, current){ const name = prompt('Project name', current); if(!name) return; guard(async()=>{
+  await api(org('/projects/'+id),'PATCH',{name}); await refresh(); toast('Project updated');
+});}
+async function deleteProject(id){ if(!confirm('Delete this project?')) return; guard(async()=>{
+  await api(org('/projects/'+id),'DELETE'); await refresh(); toast('Project deleted');
+});}
+async function invite(){ guard(async()=>{
+  await api(org('/invite'),'POST',{email:$('inviteEmail').value, role:$('inviteRole').value});
+  await refresh(); toast('Member invited');
+});}
+
+async function loadBilling(){ guard(async()=>{
+  const invoices = await api(org('/billing/invoices')).catch(()=>[]);
+  $('invoices').innerHTML = invoices.length ? '<table><tr><th>Plan</th><th>Amount</th><th>Status</th><th></th></tr>' +
+    invoices.map(i=>'<tr><td>'+esc(i.plan)+'</td><td>$'+esc(i.amount)+'</td><td><span class="chip">'+esc(i.status)+'</span></td>' +
+      '<td>'+(i.status==='pending' ? '<button class="ghost small" onclick="simulateWebhook(\''+i.id+'\')">Simulate payment webhook</button>' : '')+'</td></tr>').join('') + '</table>'
+    : '<p class="muted">No invoices yet.</p>';
+});}
+async function checkout(){ guard(async()=>{
+  const d = await api(org('/billing/checkout'),'POST',{plan:$('plan').value});
+  await refresh(); toast('Mock checkout done: invoice $'+d.invoice.amount+' is '+d.invoice.status+' until webhook confirms');
+});}
+async function simulateWebhook(invoiceId){ guard(async()=>{
+  const d = await api(org('/billing/simulate-webhook'),'POST',{invoiceId, type:'payment.succeeded'});
+  await refresh(); toast('Signed webhook delivered: invoice now '+d.status+(d.duplicate?' (duplicate, deduped)':''));
+});}
+
+async function loadKeys(){ guard(async()=>{
+  const keys = await api(org('/api-keys')).catch(()=>[]);
+  $('keys').innerHTML = keys.length ? '<table><tr><th>Name</th><th>Prefix</th><th>Scope</th><th>Status</th><th></th></tr>' +
+    keys.map(k=>'<tr><td>'+esc(k.name)+'</td><td><code>'+esc(k.prefix)+'…</code></td><td>'+esc(k.scope)+'</td>' +
+      '<td>'+(k.revokedAt?'<span class="err">revoked</span>':'<span class="ok">active</span>')+'</td>' +
+      '<td>'+(k.revokedAt?'':'<button class="danger small" onclick="revokeKey(\''+k.id+'\')">Revoke</button>')+'</td></tr>').join('') + '</table>'
+    : '<p class="muted">No API keys yet.</p>';
+});}
+async function createKey(){ guard(async()=>{
+  const d = await api(org('/api-keys'),'POST',{name:$('keyName').value||'default', scope:$('keyScope').value});
+  $('newKey').innerHTML = '<div class="note unread"><b>Copy now — shown once:</b><br><code>'+esc(d.key)+'</code></div>';
+  await loadKeys(); toast('API key created ('+d.scope+' scope)');
+});}
+async function revokeKey(id){ guard(async()=>{ await api(org('/api-keys/'+id),'DELETE'); await refresh(); toast('API key revoked'); });}
+
+async function loadJobs(){ guard(async()=>{
+  const jobs = await api(org('/jobs')).catch(()=>[]);
+  $('jobs').innerHTML = jobs.length ? '<table><tr><th>Type</th><th>Status</th><th>Attempts</th><th>Result</th></tr>' +
+    jobs.slice(0,10).map(j=>'<tr><td>'+esc(j.type)+'</td><td><span class="chip">'+esc(j.status)+'</span></td><td>'+j.attempts+'</td><td class="muted">'+esc(j.result?JSON.stringify(j.result):'—')+'</td></tr>').join('') + '</table>'
+    : '<p class="muted">No jobs for this org yet.</p>';
+});}
+async function runJobs(){ guard(async()=>{ const d = await api(org('/jobs/run'),'POST',{}); await refresh(); toast('Processed '+d.processed+' job(s)'); });}
+
+async function loadAudit(){ guard(async()=>{
+  const d = await api(org('/audit?limit=20')).catch(()=>null);
+  $('audit').innerHTML = d ? '<table><tr><th>When</th><th>Actor</th><th>Action</th><th>Details</th></tr>' +
+    d.data.map(a=>'<tr><td class="muted">'+esc(new Date(a.at).toLocaleString())+'</td><td>'+esc(a.actorEmail)+'</td><td><code>'+esc(a.action)+'</code></td><td class="muted">'+esc(JSON.stringify(a.meta))+'</td></tr>').join('') + '</table>'
+    : '<p class="muted">Audit log is admin-only.</p>';
+});}
+
+async function loadNotes(){ guard(async()=>{
+  const d = await api('/api/notifications');
+  $('bellBadge').textContent = d.unread;
+  $('bellBadge').classList.toggle('hidden', !d.unread);
+  $('notes').innerHTML = d.data.length ? d.data.slice(0,20).map(n =>
+    '<div class="note'+(n.read?'':' unread')+'"><b>'+esc(n.title)+'</b> <span class="muted">'+esc(n.body)+' · '+esc(new Date(n.at).toLocaleString())+'</span>' +
+    (n.read?'':' <button class="ghost small" onclick="markRead(\''+n.id+'\')">Mark read</button>') + '</div>').join('')
+    : '<p class="muted">Inbox empty.</p>';
+});}
+function toggleNotes(){ $('notesCard').classList.toggle('hidden'); if(token) loadNotes(); }
+async function markRead(id){ guard(async()=>{ await api('/api/notifications/'+id+'/read','POST',{}); await loadNotes(); }); }
+async function markAllRead(){ guard(async()=>{ await api('/api/notifications/read-all','POST',{}); await loadNotes(); toast('All notifications marked read'); }); }
+
+if(token) pickOrg().catch(()=>logout());
 </script>
+</body>
+</html>
