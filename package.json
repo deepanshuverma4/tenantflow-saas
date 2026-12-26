@@ -1,1 +1,14 @@
-{"description":"Original multi-tenant SaaS dashboard: auth, orgs/roles, tenant-isolated CRUD, mock billing","engines":{"node":">=20"},"name":"tenantflow-saas","private":true,"scripts":{"start":"node src/server.js","test":"node --test"},"type":"module","version":"1.0.0"}
+{
+  "description": "Original multi-tenant SaaS: auth/RBAC, tenant-isolated projects, audit, notifications, analytics, API keys, usage quotas, signed webhooks, jobs, rate limiting (mock in-memory data layer)",
+  "engines": {
+    "node": ">=20"
+  },
+  "name": "tenantflow-saas",
+  "private": true,
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test"
+  },
+  "type": "module",
+  "version": "2.0.0"
+}
